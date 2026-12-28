@@ -43,8 +43,8 @@ template.innerHTML = `
             <p><span data-text="choice"></span> <a data-text="privacy"></a></p>
         </div>
         <div class="buttons">
-            <button type="button" data-text="decline"></button>
-            <button type="button" data-text="accept"></button>
+            <button type="button"><slot name="decline" data-text="decline"></slot></button>
+            <button type="button"><slot name="accept" data-text="accept"></slot></button>
         </div>
     </section>
 `;

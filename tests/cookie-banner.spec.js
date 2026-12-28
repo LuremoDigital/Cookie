@@ -195,6 +195,32 @@ test('works without GA4, in English, with the site’s own text', async ({
     expect(await page.evaluate(() => window.dataLayer)).toBeUndefined();
 });
 
+test('takes the site’s own words on the buttons', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await visit(page, {
+        content:
+            '<span slot="decline">Nee</span><span slot="accept">Ja, tel mijn bezoek gerust mee</span>',
+    });
+
+    // Words of a different length still give two equal buttons.
+    const [decline, accept] = await Promise.all(
+        ['Nee', 'Ja, tel mijn bezoek gerust mee'].map((name) =>
+            button(page, name).boundingBox(),
+        ),
+    );
+    expect([decline.width, decline.height]).toEqual([
+        accept.width,
+        accept.height,
+    ]);
+
+    await button(page, 'Nee').click();
+    expect(await page.evaluate(() => window.log)).toEqual([false]);
+    await page.locator('footer button').click();
+    // On the words themselves, which belong to the site and not the banner.
+    await page.locator('[slot="accept"]').click();
+    expect(await page.evaluate(() => window.log)).toEqual([false, true]);
+});
+
 for (const [color, background, text] of [
     ['var(--brand)', [198, 242, 78], 0],
     ['#1d4ed8', [29, 78, 216], 255],

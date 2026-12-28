@@ -107,13 +107,18 @@ The banner has `z-index: 1000`. If it covers an open mobile menu, give
 
 ### Other words
 
-Only the title and the purpose can change. The purpose has to say that personal
-data is processed, by whom and what for.
+The title, the purpose and both buttons can change. Leave out what you do not
+change. The purpose has to say that personal data is processed, by whom and what
+for. The buttons have to say plainly what they do, like "No" and "Yes" under a
+question: the Dutch regulator advises against vague words such as "OK" or "Got
+it".
 
 ```html
 <cookie-banner hidden color="#1d4ed8">
     <span slot="title">May we count your visit?</span>
     <span slot="purpose">Example Stats processes personal data with cookies, so we can see how this site is used.</span>
+    <span slot="decline">No</span>
+    <span slot="accept">Yes</span>
 </cookie-banner>
 ```
 
