@@ -1,0 +1,19 @@
+{
+    "name": "cookie-banner",
+    "version": "1.0.0",
+    "description": "A small consent banner for Google Analytics, in the main colour of any site.",
+    "private": true,
+    "type": "module",
+    "exports": "./cookie-banner.js",
+    "files": [
+        "cookie-banner.js"
+    ],
+    "scripts": {
+        "test": "playwright test",
+        "demo": "python3 -m http.server 8090"
+    },
+    "devDependencies": {
+        "@axe-core/playwright": "^4.14.1",
+        "@playwright/test": "^1.66.1"
+    }
+}

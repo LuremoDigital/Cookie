@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="nl">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width">
+        <title>Cookie banner</title>
+        <style>
+            body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.5; color: #222; }
+            main { max-width: 40rem; margin: auto; padding: 4rem 1.5rem; }
+            form { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-block: 2rem; }
+            label { display: grid; gap: 0.25rem; }
+            input, select, button { height: 2.75rem; font: inherit; }
+        </style>
+        <script type="module" src="cookie-banner.js"></script>
+    </head>
+    <body>
+        <cookie-banner hidden color="#1d4ed8" privacy-url="#privacy"></cookie-banner>
+        <main>
+            <h1>Cookie banner</h1>
+            <p>Kies een hoofdkleur en een taal. De tekst op de knoppen wordt vanzelf zwart of wit.</p>
+            <form>
+                <label>Hoofdkleur <input type="color" name="color" value="#1d4ed8"></label>
+                <label>Taal <select name="lang"><option value="nl">Nederlands</option><option value="en">English</option></select></label>
+            </form>
+            <button type="button" data-cookie-banner-open>Cookie-instellingen</button>
+        </main>
+        <script>
+            document.forms[0].addEventListener('input', ({ currentTarget }) => {
+                document.documentElement.lang = currentTarget.lang.value;
+                const banner = document.createElement('cookie-banner');
+                banner.setAttribute('color', currentTarget.color.value);
+                banner.setAttribute('privacy-url', '#privacy');
+                document.querySelector('cookie-banner').replaceWith(banner);
+                banner.hidden = false;
+            });
+        </script>
+    </body>
+</html>
