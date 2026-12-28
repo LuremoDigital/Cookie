@@ -1,7 +1,8 @@
 # Cookie banner
 
-A small banner that asks once whether statistics may run, and loads Google
-Analytics 4 (GA4) only after a yes. Neutral by design, with one main colour per
+A small banner that asks once what cookies may be used for, and loads Google
+Analytics 4 (GA4) only after a yes to statistics. A site can add marketing as a
+second, separate choice. Neutral by design, with one main colour per
 site. One file, no dependencies, no build step, Dutch and English.
 
 ## How it works
@@ -16,9 +17,30 @@ site. One file, no dependencies, no build step, Dutch and English.
    removes its `_ga` cookies.
 6. After 180 days, or when the site raises `version`, the banner asks again.
 
-`cookie_consent` holds `<version>.<granted|denied>.<date>`, for example
-`1.granted.2026-12-28`. It exists only in the visitor's browser: there is no log
-on a server. The banner is the only code that reads or writes it.
+`cookie_consent` holds the version, an answer for each purpose and the date, for
+example `1.statistics:granted.2026-12-28`. It exists only in the visitor's
+browser: there is no log on a server. The banner is the only code that reads or
+writes it.
+
+## Which choices to offer
+
+The law wants a yes or no **for each purpose**, so offer exactly the purposes the
+site uses:
+
+| The site uses                                  | Set                               | The visitor sees                                  |
+| ---------------------------------------------- | --------------------------------- | ------------------------------------------------- |
+| only cookies that need no consent              | no banner                         | nothing                                           |
+| statistics, such as GA4                        | nothing, this is the default      | one question, with decline and accept             |
+| statistics and marketing, such as a Meta pixel | `purposes="statistics marketing"` | a box for each, plus decline all, accept all and save |
+| only marketing                                 | `purposes="marketing"`            | one question, with decline and accept             |
+
+- Do not offer a purpose the site does not use.
+- The boxes are never ticked in advance.
+- Add a purpose later and everyone gets the question again by itself.
+- With marketing, write its text yourself and name the companies: see
+  [Other words](#other-words). Then start the service: see
+  [Add another service](#add-another-service).
+- Another name than these two stops the banner with an error in the console.
 
 ## Add it to a site
 
@@ -96,7 +118,8 @@ The banner reads them once, when it appears on the page.
 | `color`       | Main colour of the border and the accept button; `var(--brand)` works too |
 | `ga4`         | GA4 measurement ID. Without it the banner only reports the choice    |
 | `privacy-url` | Link to the privacy statement. Leave it out only while testing       |
-| `version`     | `1` by default. A whole number: with a dot in it the banner returns on every page |
+| `purposes`    | `statistics` by default; see [Which choices to offer](#which-choices-to-offer) |
+| `version`     | `1` by default. Raise it to ask every visitor again                  |
 
 The decline button is always dark with white text, so it stands out at least as
 much. The text on the accept button turns black or white, whichever reads best
@@ -109,20 +132,25 @@ The banner has `z-index: 1000`. If it covers an open mobile menu, give
 
 ### Other words
 
-The title, the purpose and both buttons can change. Leave out what you do not
-change. The purpose has to say that personal data is processed, by whom and what
-for. The buttons have to say plainly what they do, like "No" and "Yes" under a
-question: the Dutch regulator advises against vague words such as "OK" or "Got
-it".
+Every text below can change. Leave out what you do not change.
 
 ```html
-<cookie-banner hidden color="#1d4ed8">
-    <span slot="title">May we count your visit?</span>
-    <span slot="purpose">Example Stats processes personal data with cookies, so we can see how this site is used.</span>
-    <span slot="decline">No</span>
-    <span slot="accept">Yes</span>
+<cookie-banner hidden color="#1d4ed8" purposes="statistics marketing">
+    <span slot="title">What may we use cookies for?</span>
+    <span slot="statistics">Google processes personal data with cookies, so we can see how this site is used.</span>
+    <span slot="marketing">Meta processes personal data with cookies, so you see our ads on Facebook and Instagram.</span>
+    <span slot="decline">Decline all</span>
+    <span slot="accept">Accept all</span>
+    <span slot="save">Save choice</span>
 </cookie-banner>
 ```
+
+- The text of a purpose has to say that personal data is processed, by whom and
+  what for. The default for marketing says "other companies": replace it by their
+  names.
+- The buttons have to say plainly what they do, like "No" and "Yes" under a
+  question: the Dutch regulator advises against vague words such as "OK" or "Got
+  it".
 
 ## Send a GA4 event
 
@@ -143,23 +171,30 @@ First decide whether it needs consent:
 | ------------------------------------------------- | --------------------------------------------- |
 | something the visitor asked for: login, form security, this choice | No. Name it in the privacy statement |
 | statistics                                        | Yes, through this banner                      |
-| marketing, or following visitors over sites       | Yes, but not with this banner: it asks only about statistics |
+| marketing, or following visitors over sites       | Yes, as `marketing`                           |
 
-Ask the owner of the site when you are not sure. For another statistics service:
+Ask the owner of the site when you are not sure. For a service that needs it:
 
-1. Start and stop it with the choice. Read `granted` once as well: the event for
+1. Offer its purpose: see [Which choices to offer](#which-choices-to-offer).
+2. Start and stop it with the choice. Call it once yourself as well: the event for
    an earlier choice has already passed when this code runs.
 
    ```js
    import 'cookie-banner';
 
    const banner = document.querySelector('cookie-banner');
+   let started = false;
 
    const follow = () => {
-       if (banner.granted) {
-           // Start the service.
-       } else {
-           // Stop it and remove what it stored.
+       if (banner.allows('marketing')) {
+           if (!started) {
+               started = true;
+               // Load the service.
+           }
+       } else if (started) {
+           // Remove the cookies it stored, then reload the page: a script that
+           // has loaded keeps running.
+           location.reload();
        }
    };
 
@@ -167,13 +202,14 @@ Ask the owner of the site when you are not sure. For another statistics service:
    follow();
    ```
 
-   `granted` is `true`, `false`, or `null` without a choice. The banner removes
-   only the cookies of GA4.
+   `allows` takes `statistics` or `marketing`. It is `false` without a choice. The
+   event comes after every change and carries no answers. The banner removes only
+   the cookies of GA4.
 
-2. Name the service in the `purpose` text and in the privacy statement.
-3. Raise `version`, so everyone gets the question again. An earlier yes was not
-   for this service.
-4. Allow its origins in the Content-Security-Policy.
+3. Name the service in the text of its purpose and in the privacy statement.
+4. Is the purpose not new, but the service is? Raise `version`, so everyone gets
+   the question again. An earlier yes was not for this service.
+5. Allow its origins in the Content-Security-Policy.
 
 ## Never
 
@@ -192,10 +228,13 @@ In a private window, with the network panel open:
 2. Decline: the banner goes, stays away after a reload, and still no request.
 3. Open it from the footer and accept: `gtag/js` loads and `_ga` cookies appear.
 4. Open it again and decline: the `_ga` cookies are gone.
+   With marketing: accept only that one, and see that GA4 does not load. Then the
+   other way round.
 5. Try it at phone width, with the mobile menu open, and in every language.
 
 In a browser test for something else, skip the banner by setting the cookie
-`cookie_consent=1.denied.2026-01-01`, with the site's own `version` in front.
+`cookie_consent=1.statistics:denied.2026-01-01`, with the site's own `version` in
+front. With both purposes: `1.statistics:denied+marketing:denied.2026-01-01`.
 Playwright and axe look inside the banner by themselves.
 
 TypeScript needs to know the element once:
@@ -203,7 +242,7 @@ TypeScript needs to know the element once:
 ```ts
 interface HTMLElementTagNameMap {
     'cookie-banner': HTMLElement & {
-        granted: boolean | null;
+        allows: (purpose: 'statistics' | 'marketing') => boolean;
         track: (name: string, parameters?: Record<string, string>) => void;
     };
 }
@@ -217,8 +256,9 @@ advice.
 | Rule                                                                          | Banner                                | Left to the site                                |
 | ----------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------- |
 | No cookie that needs consent before a yes ([Telecommunicatiewet 11.7a][tw])   | GA4 loads only after a yes            | No other tag that loads by itself               |
+| A yes or no for each purpose, with nothing ticked in advance ([AP][ap], [Court of Justice][planet49]) | The `purposes` attribute | Offer every purpose the site uses |
 | Declining is as easy as accepting ([AP][ap], [EDPB][edpb])                    | Two filled buttons of one size, side by side |                                                 |
-| The banner itself says that personal data is processed, by whom and what for ([AP][ap]) | The `purpose` text          | The same, in its own words                      |
+| The banner itself says that personal data is processed, by whom and what for ([AP][ap]) | The text of each purpose    | The same, in its own words                      |
 | It says how to withdraw, and that takes about as little effort ([AP][ap], [GDPR 7(3)][gdpr7]) | The `choice` text; GA4 stops at once | The button on every page        |
 | Tell how long cookies stay and who can reach them ([Court of Justice][planet49]) | Links the privacy statement        | The privacy statement                           |
 | Be able to show that a visitor agreed ([GDPR 7(1)][gdpr7])                    | Version and date in the cookie, texts in git | See below                                |
@@ -240,7 +280,10 @@ advice.
 
 ## Limits
 
-- One question for one purpose: statistics.
+- Two purposes: statistics and marketing. Settings a visitor asked for, such as a
+  language, need no consent.
+- `marketing` does not tell Google. The banner always keeps Google's advertising
+  storage denied, so Google Ads needs a change to the banner first.
 - Nothing scans the site for cookies.
 - It is not certified by Google, which requires that for personalised ads through
   AdSense, Ad Manager or AdMob.

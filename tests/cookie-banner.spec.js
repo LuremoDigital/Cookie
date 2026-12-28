@@ -32,7 +32,7 @@ const visit = async (
                   },
                   body: `<!doctype html><html lang="${lang}"><meta name="viewport" content="width=device-width"><title>Site</title>
                       <style nonce="site">:root { --brand: #c6f24e } ${siteStyles} main { height: 200vh }</style>
-                      <script nonce="site">window.log = []; addEventListener('cookie-consent', (event) => log.push(event.detail.granted))</script>
+                      <script nonce="site">window.log = []; addEventListener('cookie-consent', (event) => log.push(event.target.allows('statistics')))</script>
                       <cookie-banner hidden ${attributes}>${content}</cookie-banner>
                       <main><h1>Site</h1></main><footer><button data-cookie-banner-open><span>Cookies</span></button></footer>
                       <script type="module" src="/cookie-banner.js"></script></html>`,
@@ -76,7 +76,7 @@ test('loads nothing until the visitor accepts, and remembers it', async ({
         'https://www.googletagmanager.com/gtag/js?id=G-TEST123',
     ]);
     const [cookie] = await page.context().cookies();
-    expect(cookie.value).toMatch(/^1\.granted\.\d{4}-\d{2}-\d{2}$/);
+    expect(cookie.value).toMatch(/^1\.statistics:granted\.\d{4}-\d{2}-\d{2}$/);
 
     await page.reload();
     await expect.poll(() => commands(page)).toEqual(granted);
@@ -158,7 +158,7 @@ test('follows a choice made in another tab', async ({ page }) => {
     await visit(page);
     await button(page, 'Accepteren').click();
     await page.evaluate(() => {
-        document.cookie = 'cookie_consent=1.denied.2026-01-01; Path=/';
+        document.cookie = 'cookie_consent=1.statistics:denied.2026-01-01; Path=/';
         document.dispatchEvent(new Event('visibilitychange'));
     });
 
@@ -169,7 +169,7 @@ test('follows a choice made in another tab', async ({ page }) => {
 
 test('asks again for a new version', async ({ page }) => {
     await page.context().addCookies([
-        { name: 'cookie_consent', value: '1.granted.2026-01-01', url: origin },
+        { name: 'cookie_consent', value: '1.statistics:granted.2026-01-01', url: origin },
     ]);
     await visit(page, { attributes: 'ga4="G-TEST123" version="2"' });
 
@@ -183,7 +183,7 @@ test('works without GA4, in English, with the site’s own text', async ({
     await visit(page, {
         attributes: 'privacy-url="/privacy/"',
         lang: 'en-GB',
-        content: '<span slot="purpose">We use Example Stats.</span>',
+        content: '<span slot="statistics">We use Example Stats.</span>',
     });
 
     await expect(banner(page)).toContainText('We use Example Stats.');
@@ -194,6 +194,135 @@ test('works without GA4, in English, with the site’s own text', async ({
     expect(await page.evaluate(() => window.log)).toEqual([true]);
     expect(await page.evaluate(() => window.dataLayer)).toBeUndefined();
 });
+
+const both = 'ga4="G-TEST123" purposes="statistics marketing"';
+const checkbox = (page, name) => banner(page).getByRole('checkbox', { name });
+const allowed = (page) =>
+    page.evaluate(() => {
+        const element = document.querySelector('cookie-banner');
+        return [element.allows('statistics'), element.allows('marketing')];
+    });
+
+test('asks per purpose, with nothing ticked in advance', async ({ page }) => {
+    await visit(page, { attributes: both });
+    await expect(checkbox(page, 'Statistieken')).not.toBeChecked();
+    await expect(checkbox(page, 'Marketing')).not.toBeChecked();
+    await expect(checkbox(page, 'Marketing')).toHaveAccessibleDescription(
+        /Andere bedrijven/,
+    );
+
+    await checkbox(page, 'Marketing').check();
+    await button(page, 'Keuze opslaan').click();
+    await expect(banner(page)).toBeHidden();
+    expect(await allowed(page)).toEqual([false, true]);
+    // Marketing is no reason to load GA4.
+    expect(await commands(page)).toEqual(['default denied']);
+    const [cookie] = await page.context().cookies();
+    expect(cookie.value).toMatch(
+        /^1\.statistics:denied\+marketing:granted\.\d{4}-\d{2}-\d{2}$/,
+    );
+
+    await page.reload();
+    await expect(banner(page)).toBeHidden();
+    expect(await allowed(page)).toEqual([false, true]);
+
+    // Opened again, it shows the saved choice.
+    await page.locator('footer button').click();
+    await expect(checkbox(page, 'Marketing')).toBeChecked();
+    await checkbox(page, 'Marketing').uncheck();
+    await checkbox(page, 'Statistieken').check();
+    await button(page, 'Keuze opslaan').click();
+    expect(await allowed(page)).toEqual([true, false]);
+    await expect.poll(() => commands(page)).toEqual(granted);
+});
+
+test('accepts or declines every purpose in one click', async ({ page }) => {
+    await visit(page, { attributes: both });
+    await button(page, 'Alles accepteren').click();
+    expect(await allowed(page)).toEqual([true, true]);
+    await page.locator('footer button').click();
+    await button(page, 'Alles weigeren').click();
+    expect(await allowed(page)).toEqual([false, false]);
+    // One event for each change, also when only marketing changes.
+    await page.locator('footer button').click();
+    await checkbox(page, 'Marketing').check();
+    await button(page, 'Keuze opslaan').click();
+    expect(await page.evaluate(() => window.log)).toEqual([true, false, false]);
+});
+
+test('asks again when a purpose is added, not when one is dropped', async ({
+    page,
+}) => {
+    await visit(page);
+    await button(page, 'Accepteren').click();
+    await visit(page, { attributes: both });
+    await expect(banner(page)).toBeVisible();
+    expect(await allowed(page)).toEqual([false, false]);
+    await expect(page.locator('script[src*="gtag"]')).toHaveCount(0);
+
+    await button(page, 'Alles accepteren').click();
+    await visit(page);
+    await expect(banner(page)).toBeHidden();
+    expect(await allowed(page)).toEqual([true, false]);
+});
+
+test('asks about marketing alone, and stops at an unknown purpose', async ({
+    page,
+}) => {
+    await visit(page, { attributes: 'purposes="marketing"', lang: 'en' });
+    await expect(banner(page)).toContainText('May we show you relevant ads?');
+    await expect(banner(page).getByRole('checkbox')).toHaveCount(0);
+    await expect(banner(page).getByRole('button')).toHaveCount(2);
+    await button(page, 'Accept').click();
+    expect(await allowed(page)).toEqual([false, true]);
+
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await visit(page, { attributes: 'ga4="G-TEST123" purposes="markting"' });
+    expect(errors).toHaveLength(1);
+    expect(await allowed(page)).toEqual([false, false]);
+    expect(await commands(page)).toEqual([]);
+});
+
+test('scrolls on a screen lower than the banner', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 256 });
+    await visit(page, { attributes: both });
+    const box = await banner(page).boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    await button(page, 'Keuze opslaan').click();
+    await expect(banner(page)).toBeHidden();
+});
+
+for (const width of [320, 390, 1280]) {
+    test(`keeps the choices per purpose readable at ${width}px`, async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await visit(page, {
+            attributes: `${both} color="var(--brand)" privacy-url="/p/"`,
+        });
+        const [decline, accept, save] = await banner(page)
+            .getByRole('button')
+            .evaluateAll((buttons) =>
+                buttons.map((element) => {
+                    const { width, height, top } =
+                        element.getBoundingClientRect();
+                    return { width: Math.round(width), height, top };
+                }),
+            );
+        expect(decline).toEqual(accept);
+        expect(save.top).toBeGreaterThan(accept.top);
+
+        const box = await banner(page).boundingBox();
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        expect(box.height).toBeLessThan(width < 768 ? 500 : 270);
+        const { violations } = await new AxeBuilder({ page })
+            .include('cookie-banner')
+            .analyze();
+        expect(violations.map(({ id }) => id)).toEqual([]);
+    });
+}
 
 test('takes the site’s own words on the buttons', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 844 });

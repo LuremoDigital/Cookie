@@ -20,6 +20,7 @@
             <p>Kies een hoofdkleur en een taal. De tekst op de knoppen wordt vanzelf zwart of wit.</p>
             <form>
                 <label>Hoofdkleur <input type="color" name="color" value="#1d4ed8"></label>
+                <label>Keuzes <select name="purposes"><option value="statistics">Statistieken</option><option value="statistics marketing">Statistieken en marketing</option></select></label>
                 <label>Taal <select name="lang"><option value="nl">Nederlands</option><option value="en">English</option></select></label>
             </form>
             <button type="button" data-cookie-banner-open>Cookie-instellingen</button>
@@ -30,6 +31,7 @@
                 const banner = document.createElement('cookie-banner');
                 banner.setAttribute('color', currentTarget.color.value);
                 banner.setAttribute('privacy-url', '#privacy');
+                banner.setAttribute('purposes', currentTarget.purposes.value);
                 document.querySelector('cookie-banner').replaceWith(banner);
                 banner.hidden = false;
             });

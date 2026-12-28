@@ -1,7 +1,7 @@
 {
     "name": "cookie-banner",
-    "version": "1.0.0",
-    "description": "A small consent banner for Google Analytics, in the main colour of any site.",
+    "version": "2.0.0",
+    "description": "A small consent banner for statistics and marketing, in the main colour of any site.",
     "private": true,
     "type": "module",
     "exports": "./cookie-banner.js",

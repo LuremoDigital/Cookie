@@ -1,54 +1,92 @@
 /*
- * <cookie-banner>: asks once whether statistics may run, and loads Google
- * Analytics only after a yes. See README.md for the attributes.
+ * <cookie-banner>: asks once what cookies may be used for, and loads Google
+ * Analytics only after a yes to statistics. See README.md for the attributes.
  */
 
 const cookieName = 'cookie_consent';
 const maxAge = 180 * 24 * 60 * 60;
 
-// The purpose says who processes personal data and what for, and the choice
-// says where to change it: the Dutch regulator wants both in the banner itself.
+// Each purpose says who processes personal data and what for, and `choice` says
+// where to change it: the Dutch regulator wants both in the banner itself.
 const texts = {
     nl: {
         label: 'Cookie-instellingen',
-        title: 'Mogen we je bezoek meetellen?',
-        purpose:
-            'Google verwerkt met cookies persoonsgegevens, zodat we zien hoe deze site wordt gebruikt.',
+        title: 'Waarvoor mogen we cookies gebruiken?',
         choice: 'Zonder werkt alles ook. Je keuze wijzig je onderaan elke pagina.',
         privacy: 'Privacyverklaring',
         decline: 'Weigeren',
         accept: 'Accepteren',
+        declineAll: 'Alles weigeren',
+        acceptAll: 'Alles accepteren',
+        save: 'Keuze opslaan',
+        purposes: {
+            statistics: {
+                name: 'Statistieken',
+                title: 'Mogen we je bezoek meetellen?',
+                text: 'Google verwerkt met cookies persoonsgegevens, zodat we zien hoe deze site wordt gebruikt.',
+            },
+            marketing: {
+                name: 'Marketing',
+                title: 'Mogen we je passende advertenties laten zien?',
+                text: 'Andere bedrijven verwerken met cookies persoonsgegevens, zodat je advertenties ziet die bij je passen.',
+            },
+        },
     },
     en: {
         label: 'Cookie settings',
-        title: 'May we count your visit?',
-        purpose:
-            'Google processes personal data with cookies, so we can see how this site is used.',
+        title: 'What may we use cookies for?',
         choice: 'Everything works without them too. You can change your choice at the bottom of every page.',
         privacy: 'Privacy statement',
         decline: 'Decline',
         accept: 'Accept',
+        declineAll: 'Decline all',
+        acceptAll: 'Accept all',
+        save: 'Save choice',
+        purposes: {
+            statistics: {
+                name: 'Statistics',
+                title: 'May we count your visit?',
+                text: 'Google processes personal data with cookies, so we can see how this site is used.',
+            },
+            marketing: {
+                name: 'Marketing',
+                title: 'May we show you relevant ads?',
+                text: 'Other companies process personal data with cookies, so you see ads that suit you.',
+            },
+        },
     },
 };
 
-// Two short paragraphs: one long one can become the largest text on a phone,
-// and then the page counts as loaded only once the banner shows.
+const createTemplate = (html) => {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    return template.content;
+};
+
+// Short paragraphs: one long one can become the largest text on a phone, and
+// then the page counts as loaded only once the banner shows.
 // Refusing has to be as easy as accepting: both buttons are filled, equally large
 // and side by side. Only their colour differs.
-const template = document.createElement('template');
-template.innerHTML = `
+const template = createTemplate(`
     <section tabindex="-1">
         <div>
-            <p class="title"><slot name="title" data-text="title"></slot></p>
-            <p><slot name="purpose" data-text="purpose"></slot></p>
-            <p><span data-text="choice"></span> <a data-text="privacy"></a></p>
+            <p class="title" id="title"><slot name="title"></slot></p>
+            <div id="purposes"></div>
+            <p><span id="choice"></span> <a></a></p>
         </div>
         <div class="buttons">
-            <button type="button"><slot name="decline" data-text="decline"></slot></button>
-            <button type="button"><slot name="accept" data-text="accept"></slot></button>
+            <button type="button"><slot name="decline"></slot></button>
+            <button type="button"><slot name="accept"></slot></button>
+            <button type="button"><slot name="save"></slot></button>
         </div>
     </section>
-`;
+`);
+
+// Never ticked in advance: that is no valid consent.
+const purposeTemplate = createTemplate(`
+    <label><input type="checkbox"> <span></span></label>
+    <p><slot></slot></p>
+`);
 
 const styles = new CSSStyleSheet();
 styles.replaceSync(`
@@ -76,6 +114,10 @@ styles.replaceSync(`
     section {
         display: grid;
         gap: 1rem;
+        box-sizing: border-box;
+        /* Scrolls on a very low screen, or when zoomed in. */
+        max-height: calc(100dvh - 1rem);
+        overflow: auto;
         padding: 1rem;
         border: 2px solid var(--main);
         border-radius: 0.75rem;
@@ -84,6 +126,9 @@ styles.replaceSync(`
     }
     p { margin: 0; }
     .title { margin-bottom: 0.25rem; font-weight: 600; color: #111; }
+    label { display: flex; align-items: center; gap: 0.5rem; min-height: 1.75rem; font-weight: 600; color: #111; }
+    input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: #222; }
+    label + p { margin-bottom: 0.5rem; }
     a { color: inherit; text-underline-offset: 0.2em; }
     .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
     button {
@@ -100,6 +145,8 @@ styles.replaceSync(`
     }
     /* Decline: solid and dark, so it never stands out less than the other. */
     button:first-child { border-color: #000; background: #222; color: #fff; }
+    /* Save, under the other two. */
+    button:nth-child(3) { grid-column: 1 / -1; border-color: #222; background: #fff; color: #111; }
     button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
     :focus-visible { outline: 2px solid #111; outline-offset: 2px; }
     @media (min-width: 48rem) {
@@ -147,8 +194,8 @@ const removeAnalyticsCookies = () => {
 };
 
 class CookieBanner extends HTMLElement {
-    /** true, false, or null while there is no valid choice. */
-    granted = null;
+    // { statistics: true, marketing: false }, or null without a valid choice.
+    #choice = null;
 
     #listeners;
     #resize;
@@ -189,7 +236,7 @@ class CookieBanner extends HTMLElement {
 
         if (this.#measurementId && !this.#script) {
             // Google requires this default before any update. Only analytics
-            // storage is ever granted; there is no advertising.
+            // storage is ever granted: `marketing` is about other companies.
             gtag('consent', 'default', {
                 ad_personalization: 'denied',
                 ad_storage: 'denied',
@@ -198,7 +245,7 @@ class CookieBanner extends HTMLElement {
             });
         }
         this.#apply();
-        this.hidden = this.granted !== null;
+        this.hidden = this.#choice !== null;
     }
 
     disconnectedCallback() {
@@ -206,11 +253,22 @@ class CookieBanner extends HTMLElement {
         this.#resize.disconnect();
     }
 
+    /** Whether the visitor said yes to `statistics` or `marketing`. */
+    allows(purpose) {
+        return this.#choice?.[purpose] === true;
+    }
+
     /** Sends a GA4 event. Without consent it is dropped, never kept for later. */
     track(name, parameters = {}) {
-        if (this.granted && this.#configured) {
+        if (this.allows('statistics') && this.#configured) {
             gtag('event', name, parameters);
         }
+    }
+
+    get #purposes() {
+        return (this.getAttribute('purposes') ?? 'statistics')
+            .trim()
+            .split(/\s+/);
     }
 
     get #measurementId() {
@@ -227,46 +285,112 @@ class CookieBanner extends HTMLElement {
         const root = this.attachShadow({ mode: 'open' });
         const language = this.closest('[lang]')?.lang ?? '';
         const text = /^nl\b/i.test(language) ? texts.nl : texts.en;
+        const purposes = this.#purposes;
+        const several = purposes.length > 1;
 
         root.adoptedStyleSheets = [styles];
-        root.append(template.content.cloneNode(true));
-        for (const element of root.querySelectorAll('[data-text]')) {
-            element.textContent = text[element.dataset.text];
+        root.append(template.cloneNode(true));
+        const setText = (selector, value) =>
+            (root.querySelector(selector).textContent = value);
+
+        const list = root.getElementById('purposes');
+        for (const purpose of purposes) {
+            const row = purposeTemplate.cloneNode(true);
+            const [label, paragraph] = row.children;
+            const input = label.querySelector('input');
+
+            // An unknown name stops here, with an error in the console, and
+            // nothing loads.
+            label.querySelector('span').textContent =
+                text.purposes[purpose].name;
+            input.value = purpose;
+            input.setAttribute('aria-describedby', purpose);
+            paragraph.id = purpose;
+            paragraph.firstChild.name = purpose;
+            paragraph.firstChild.textContent = text.purposes[purpose].text;
+            if (!several) {
+                label.remove();
+            }
+            list.append(row);
         }
+
+        const [decline, accept, save] = root.querySelectorAll('button');
+        if (several) {
+            list.role = 'group';
+            list.setAttribute('aria-labelledby', 'title');
+        } else {
+            save.remove();
+        }
+
+        setText(
+            'slot[name=title]',
+            several ? text.title : text.purposes[purposes[0]].title,
+        );
+        setText('#choice', text.choice);
+        decline.firstChild.textContent = several
+            ? text.declineAll
+            : text.decline;
+        accept.firstChild.textContent = several ? text.acceptAll : text.accept;
+        save.firstChild.textContent = text.save;
 
         root.querySelector('section').ariaLabel = text.label;
         const link = root.querySelector('a');
         const url = this.getAttribute('privacy-url');
         if (url) {
+            link.textContent = text.privacy;
             link.href = url;
         } else {
             link.remove();
         }
 
-        const [decline, accept] = root.querySelectorAll('button');
-        decline.addEventListener('click', () => this.#choose(false));
-        accept.addEventListener('click', () => this.#choose(true));
+        decline.addEventListener('click', () => this.#choose(() => false));
+        accept.addEventListener('click', () => this.#choose(() => true));
+        save.addEventListener('click', () =>
+            this.#choose(
+                (purpose) =>
+                    root.querySelector(`input[value=${purpose}]`).checked,
+            ),
+        );
     }
 
+    // Without an answer for every purpose the site asks about now, there is no
+    // choice yet: a purpose added later brings the question back by itself.
     #read() {
         const value = document.cookie
             .split(/;\s*/)
             .find((part) => part.startsWith(`${cookieName}=`))
             ?.slice(cookieName.length + 1);
-        const [version, choice] = value?.split('.') ?? [];
+        const [, version, choice] =
+            /^(.*)\.([^.]*)\.[^.]*$/.exec(value ?? '') ?? [];
+        const answers = new Map(
+            choice?.split('+').map((answer) => answer.split(':')),
+        );
+        const purposes = this.#purposes;
 
         if (
             version !== this.#version ||
-            !['granted', 'denied'].includes(choice)
+            !purposes.every((purpose) =>
+                ['granted', 'denied'].includes(answers.get(purpose)),
+            )
         ) {
             return null;
         }
 
-        return choice === 'granted';
+        return Object.fromEntries(
+            purposes.map((purpose) => [
+                purpose,
+                answers.get(purpose) === 'granted',
+            ]),
+        );
     }
 
-    #choose(granted) {
-        const choice = granted ? 'granted' : 'denied';
+    #choose(isGranted) {
+        const choice = this.#purposes
+            .map(
+                (purpose) =>
+                    `${purpose}:${isGranted(purpose) ? 'granted' : 'denied'}`,
+            )
+            .join('+');
         const date = new Date().toISOString().slice(0, 10);
         // Safari refuses a Secure cookie on http://localhost.
         const secure = location.protocol === 'https:' ? '; Secure' : '';
@@ -289,34 +413,36 @@ class CookieBanner extends HTMLElement {
     };
 
     #follow = () => {
-        if (this.#read() !== this.granted) {
+        if (JSON.stringify(this.#read()) !== JSON.stringify(this.#choice)) {
             this.#apply();
-            this.hidden = this.granted !== null;
+            this.hidden = this.#choice !== null;
         }
     };
 
     // The cookie is the only record. A browser that refuses it gives no
     // consent either, whatever the visitor pressed.
     #apply() {
-        const before = this.granted;
-        this.granted = this.#read();
+        const before = JSON.stringify(this.#choice);
+        const measured = this.allows('statistics');
+        this.#choice = this.#read();
 
-        if (this.#measurementId) {
-            this.#syncAnalytics(before === true);
+        for (const input of this.shadowRoot.querySelectorAll('input')) {
+            input.checked = this.allows(input.value);
         }
 
-        if (this.granted !== before) {
+        if (this.#measurementId) {
+            this.#syncAnalytics(measured);
+        }
+
+        if (JSON.stringify(this.#choice) !== before) {
             this.dispatchEvent(
-                new CustomEvent('cookie-consent', {
-                    bubbles: true,
-                    detail: { granted: this.granted === true },
-                }),
+                new CustomEvent('cookie-consent', { bubbles: true }),
             );
         }
     }
 
     #syncAnalytics(before) {
-        const granted = this.granted === true;
+        const granted = this.allows('statistics');
 
         // Before the update: a running gtag.js can answer that with a ping.
         window[`ga-disable-${this.#measurementId}`] = !granted;
@@ -344,7 +470,7 @@ class CookieBanner extends HTMLElement {
 
     // Consent can be withdrawn while the script loads, and granted again later.
     #configure() {
-        if (this.granted && !this.#configured) {
+        if (this.allows('statistics') && !this.#configured) {
             this.#configured = true;
             gtag('js', new Date());
             gtag('config', this.#measurementId);
