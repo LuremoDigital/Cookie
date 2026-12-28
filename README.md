@@ -7,7 +7,7 @@ One file, no dependencies, no build step, Dutch and English.
 ## Use it
 
 ```sh
-npm install github:LuremoDigital/cookie-banner
+npm install github:LuremoDigital/Cookie
 ```
 
 ```js
