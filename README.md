@@ -93,12 +93,14 @@ The banner reads them once, when it appears on the page.
 
 | Attribute     | What it does                                                         |
 | ------------- | -------------------------------------------------------------------- |
-| `color`       | Main colour of the border and both buttons; `var(--brand)` works too |
+| `color`       | Main colour of the border and the accept button; `var(--brand)` works too |
 | `ga4`         | GA4 measurement ID. Without it the banner only reports the choice    |
 | `privacy-url` | Link to the privacy statement. Leave it out only while testing       |
 | `version`     | `1` by default. A whole number: with a dot in it the banner returns on every page |
 
-The button text turns black or white, whichever reads best on the main colour.
+The decline button is always dark with white text, so it stands out at least as
+much. The text on the accept button turns black or white, whichever reads best
+on the main colour. With a dark main colour the two look alike.
 The font is the site's own. The language follows the nearest `lang`: Dutch for
 `nl`, English for everything else.
 
@@ -215,7 +217,7 @@ advice.
 | Rule                                                                          | Banner                                | Left to the site                                |
 | ----------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------- |
 | No cookie that needs consent before a yes ([Telecommunicatiewet 11.7a][tw])   | GA4 loads only after a yes            | No other tag that loads by itself               |
-| Declining is as easy as accepting ([AP][ap], [EDPB][edpb])                    | Two equal buttons, side by side       |                                                 |
+| Declining is as easy as accepting ([AP][ap], [EDPB][edpb])                    | Two filled buttons of one size, side by side |                                                 |
 | The banner itself says that personal data is processed, by whom and what for ([AP][ap]) | The `purpose` text          | The same, in its own words                      |
 | It says how to withdraw, and that takes about as little effort ([AP][ap], [GDPR 7(3)][gdpr7]) | The `choice` text; GA4 stops at once | The button on every page        |
 | Tell how long cookies stay and who can reach them ([Court of Justice][planet49]) | Links the privacy statement        | The privacy statement                           |

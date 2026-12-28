@@ -259,13 +259,19 @@ for (const [color, background, text] of [
                         };
                     }),
                 );
-            expect(looks[0]).toEqual(looks[1]);
-            expect(looks[0].background).toEqual(background);
-            for (const channel of looks[0].text) {
+            // Only the colour differs: declining is as easy as accepting.
+            const [decline, accept] = looks;
+            expect(decline).toEqual({
+                ...accept,
+                background: [34, 34, 34],
+                text: [255, 255, 255],
+            });
+            expect(accept.background).toEqual(background);
+            for (const channel of accept.text) {
                 expect(Math.abs(channel - text)).toBeLessThanOrEqual(1);
             }
-            expect(looks[0].height).toBeGreaterThanOrEqual(44);
-            expect(looks[0].font).toBe('15px');
+            expect(accept.height).toBeGreaterThanOrEqual(44);
+            expect(accept.font).toBe('15px');
 
             const box = await banner(page).boundingBox();
             expect(box.x).toBeGreaterThanOrEqual(0);

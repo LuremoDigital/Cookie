@@ -7,7 +7,9 @@ that makes it untrue.
 - No dependencies and no build step. Browser target: Baseline 2024.
 - Keep it neutral. A site passes one colour and its own words, no other styling.
 - Texts in Dutch and English.
-- Both buttons look the same. Nothing from Google loads before a yes.
+- The decline button never stands out less than the accept button: same size,
+  same place, solid colour, readable text. Regulators object to anything less.
+- Nothing from Google loads before a yes.
 - A change to the name or format of the cookie asks every visitor of every site
   again.
 - `npm test` runs Chromium, Firefox and WebKit; run `npx playwright install` once

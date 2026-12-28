@@ -33,7 +33,8 @@ const texts = {
 
 // Two short paragraphs: one long one can become the largest text on a phone,
 // and then the page counts as loaded only once the banner shows.
-// Both buttons look the same: refusing has to be as easy as accepting.
+// Refusing has to be as easy as accepting: both buttons are filled, equally large
+// and side by side. Only their colour differs.
 const template = document.createElement('template');
 template.innerHTML = `
     <section tabindex="-1">
@@ -97,6 +98,8 @@ styles.replaceSync(`
         font-weight: 600;
         cursor: pointer;
     }
+    /* Decline: solid and dark, so it never stands out less than the other. */
+    button:first-child { border-color: #000; background: #222; color: #fff; }
     button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
     :focus-visible { outline: 2px solid #111; outline-offset: 2px; }
     @media (min-width: 48rem) {
