@@ -6,12 +6,14 @@
 const cookieName = 'cookie_consent';
 const maxAge = 180 * 24 * 60 * 60;
 
+// The purpose says who processes personal data and what for, and the choice
+// says where to change it: the Dutch regulator wants both in the banner itself.
 const texts = {
     nl: {
         label: 'Cookie-instellingen',
         title: 'Mogen we je bezoek meetellen?',
         purpose:
-            'Met cookies van Google Analytics zien we hoe deze site wordt gebruikt.',
+            'Google verwerkt met cookies persoonsgegevens, zodat we zien hoe deze site wordt gebruikt.',
         choice: 'Zonder werkt alles ook. Je keuze wijzig je onderaan elke pagina.',
         privacy: 'Privacyverklaring',
         decline: 'Weigeren',
@@ -20,7 +22,8 @@ const texts = {
     en: {
         label: 'Cookie settings',
         title: 'May we count your visit?',
-        purpose: 'Google Analytics cookies show us how this site is used.',
+        purpose:
+            'Google processes personal data with cookies, so we can see how this site is used.',
         choice: 'Everything works without them too. You can change your choice at the bottom of every page.',
         privacy: 'Privacy statement',
         decline: 'Decline',
@@ -55,7 +58,8 @@ styles.replaceSync(`
         z-index: 1000;
         display: block;
         max-width: 60rem;
-        margin-inline: auto;
+        /* Many sites reset every margin to 0, which would win from here. */
+        margin-inline: auto !important;
         color-scheme: light;
         font: 400 0.9375rem/1.45 system-ui, sans-serif;
         font-family: inherit;

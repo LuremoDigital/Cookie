@@ -11,7 +11,7 @@ const origin = 'http://example.localhost';
 
 // Hostile on purpose: a site's own styles must not reach into the banner.
 const siteStyles =
-    'body { margin: 0; font-family: Georgia } p { margin: 9rem; color: red } button { all: unset; font-size: 4rem }';
+    '* { margin: 0 } body { font-family: Georgia } p { margin: 9rem; color: red } button { all: unset; font-size: 4rem }';
 
 const visit = async (
     page,
@@ -243,8 +243,9 @@ for (const [color, background, text] of [
 
             const box = await banner(page).boundingBox();
             expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0);
             expect(box.x + box.width).toBeLessThanOrEqual(width);
-            expect(box.height).toBeLessThan(width < 768 ? 250 : 130);
+            expect(box.height).toBeLessThan(width < 768 ? 260 : 130);
 
             // The end of the page stays clear of the banner.
             await page.evaluate(() => scrollTo(0, 1e6));
