@@ -1,101 +1,240 @@
 # Cookie banner
 
 A small banner that asks once whether statistics may run, and loads Google
-Analytics 4 only after a yes. Neutral by design, with one main colour per site.
-One file, no dependencies, no build step, Dutch and English.
+Analytics 4 (GA4) only after a yes. Neutral by design, with one main colour per
+site. One file, no dependencies, no build step, Dutch and English.
 
-## Use it
+## How it works
 
-```sh
-npm install github:LuremoDigital/Cookie
-```
+1. The server sends the same HTML to everyone, with the banner `hidden`.
+2. The script reads the cookie `cookie_consent`. Without a valid choice it shows
+   the banner. Nothing from Google has loaded yet.
+3. **Accept** saves the choice, tells Google that `analytics_storage` is granted
+   and loads GA4. Advertising storage always stays denied.
+4. **Decline** saves the choice. GA4 is not loaded.
+5. A button in the footer opens the banner again. Declining then stops GA4 and
+   removes its `_ga` cookies.
+6. After 180 days, or when the site raises `version`, the banner asks again.
 
-```js
-import 'cookie-banner';
-```
+`cookie_consent` holds `<version>.<granted|denied>.<date>`, for example
+`1.granted.2026-12-28`. It exists only in the visitor's browser: there is no log
+on a server. The banner is the only code that reads or writes it.
 
-Or copy `cookie-banner.js` and load it with
-`<script type="module" src="/cookie-banner.js"></script>`.
+## Add it to a site
 
-Put the element before the navigation, so the keyboard reaches it first, and a
-button in the footer that opens it again:
+1. **Install it.** The repository is private, so every place that runs `npm ci`
+   (developer, CI, server) needs git, SSH and a key that can read it. Use a
+   read-only deploy key for CI and the server.
 
-```html
-<cookie-banner
-    hidden
-    color="#1d4ed8"
-    ga4="G-XXXXXXX"
-    privacy-url="/privacy/"
-></cookie-banner>
+   ```sh
+   npm install github:LuremoDigital/Cookie
+   ```
 
-<button type="button" data-cookie-banner-open>Cookie settings</button>
-```
+   Without npm: copy `cookie-banner.js` and load it with
+   `<script type="module" src="/cookie-banner.js"></script>`.
 
-Keep `hidden`: the script shows the banner only to a visitor without a choice.
-The HTML is the same for everyone, so a page cache is safe.
+2. **Load it** in the site's browser script. It cannot run on a server.
 
-| Attribute     | What it does                                                          |
-| ------------- | --------------------------------------------------------------------- |
-| `color`       | Main colour of the border and both buttons; `var(--brand)` works too   |
-| `ga4`         | GA4 measurement ID. Without it the banner only reports the choice      |
-| `privacy-url` | Link to the privacy statement; without it there is no link             |
-| `version`     | `1` by default. Raise it to ask every visitor again                    |
+   ```js
+   import 'cookie-banner';
+   ```
+
+3. **Put the element on every page**, before the navigation, so the keyboard
+   reaches it first. Keep `hidden`. Keep it outside any part of the page that
+   Vue or React renders, because a new render can put `hidden` back.
+
+   ```html
+   <cookie-banner
+       hidden
+       color="var(--brand)"
+       ga4="G-XXXXXXX"
+       privacy-url="/privacy/"
+   ></cookie-banner>
+   ```
+
+4. **Put the button in the footer** of every page with the banner, error pages
+   included. A visitor has to be able to change the choice.
+
+   ```html
+   <button type="button" data-cookie-banner-open>Cookie settings</button>
+   ```
+
+5. **Allow Google in the Content-Security-Policy**, if the site has one:
+
+   | Directive     | Origins                                                                                                |
+   | ------------- | ------------------------------------------------------------------------------------------------------ |
+   | `script-src`  | `https://www.googletagmanager.com`                                                                     |
+   | `connect-src` | `https://*.google-analytics.com`, `https://*.analytics.google.com`, `https://www.googletagmanager.com` |
+   | `img-src`     | `https://*.google-analytics.com`, `https://www.googletagmanager.com`                                   |
+
+   The banner itself needs no `unsafe-inline`.
+
+6. **Write it in the privacy statement**, in every language of the site, and
+   publish that page before GA4 goes on. It needs:
+
+   - the choice: kept for 180 days in the visitor's own browser;
+   - each service: what it measures, its cookies and how long they stay. For GA4
+     `_ga` and `_ga_<id>`, two years by default;
+   - who receives the data, and the basis for sending it outside the EU;
+   - how long the service keeps the data;
+   - where the button is, and the right to complain to the regulator.
+
+   In GA4 itself, accept Google's data processing terms, choose the shortest
+   retention that works, and leave Google signals off.
+
+7. **[Check it](#check-it).**
+
+Remove any other GA4 tag from the site, including one in a tag manager. It would
+load without asking.
+
+### Attributes
+
+The banner reads them once, when it appears on the page.
+
+| Attribute     | What it does                                                         |
+| ------------- | -------------------------------------------------------------------- |
+| `color`       | Main colour of the border and both buttons; `var(--brand)` works too |
+| `ga4`         | GA4 measurement ID. Without it the banner only reports the choice    |
+| `privacy-url` | Link to the privacy statement. Leave it out only while testing       |
+| `version`     | `1` by default. A whole number: with a dot in it the banner returns on every page |
 
 The button text turns black or white, whichever reads best on the main colour.
-The font is the site's own. The language follows `lang` on the page: Dutch for
+The font is the site's own. The language follows the nearest `lang`: Dutch for
 `nl`, English for everything else.
 
-Another text:
+The banner has `z-index: 1000`. If it covers an open mobile menu, give
+`cookie-banner` a lower `z-index` in the site's own CSS.
+
+### Other words
+
+Only the title and the purpose can change. The purpose has to say that personal
+data is processed, by whom and what for.
 
 ```html
 <cookie-banner hidden color="#1d4ed8">
     <span slot="title">May we count your visit?</span>
-    <span slot="purpose">Example Stats cookies show us how this site is used.</span>
+    <span slot="purpose">Example Stats processes personal data with cookies, so we can see how this site is used.</span>
 </cookie-banner>
 ```
 
-## In script
+## Send a GA4 event
 
 ```js
-const banner = document.querySelector('cookie-banner');
-
-// A GA4 event. Dropped without consent.
-banner.track('generate_lead');
-
-// true, false, or null without a choice.
-banner.granted;
-
-// For anything other than GA4: on page load after an earlier yes, and on every
-// change. Listen before the banner's script runs.
-document.addEventListener('cookie-consent', ({ detail }) => {
-    if (detail.granted) {
-        // Start it.
-    }
-});
+document.querySelector('cookie-banner')?.track('generate_lead');
 ```
 
-## What it stores
+Never call `gtag` yourself. `track` drops the event without consent, and also
+until GA4 has loaded; it keeps nothing for later. Never send what a visitor
+typed. The `?.` is for a site that leaves the banner out without a measurement
+ID.
 
-The cookie `cookie_consent` holds the version, the answer and the date, for 180
-days, in the visitor's browser only. Withdrawing stops GA4 and removes its `_ga`
-cookies; what another service stored is up to the site. Name the cookie, its
-period and the services in the site's privacy statement.
+## Add another service
+
+First decide whether it needs consent:
+
+| It stores or reads something in the browser for… | Consent                                       |
+| ------------------------------------------------- | --------------------------------------------- |
+| something the visitor asked for: login, form security, this choice | No. Name it in the privacy statement |
+| statistics                                        | Yes, through this banner                      |
+| marketing, or following visitors over sites       | Yes, but not with this banner: it asks only about statistics |
+
+Ask the owner of the site when you are not sure. For another statistics service:
+
+1. Start and stop it with the choice. Read `granted` once as well: the event for
+   an earlier choice has already passed when this code runs.
+
+   ```js
+   import 'cookie-banner';
+
+   const banner = document.querySelector('cookie-banner');
+
+   const follow = () => {
+       if (banner.granted) {
+           // Start the service.
+       } else {
+           // Stop it and remove what it stored.
+       }
+   };
+
+   banner.addEventListener('cookie-consent', follow);
+   follow();
+   ```
+
+   `granted` is `true`, `false`, or `null` without a choice. The banner removes
+   only the cookies of GA4.
+
+2. Name the service in the `purpose` text and in the privacy statement.
+3. Raise `version`, so everyone gets the question again. An earlier yes was not
+   for this service.
+4. Allow its origins in the Content-Security-Policy.
+
+## Never
+
+- Load a service that needs consent before the choice, or from the server.
+- Change the HTML on the server because of the cookie. Pages can be cached for
+  everyone.
+- Read or write `cookie_consent` in the site's own code.
+- Make declining harder than accepting: no extra step, no quieter button.
+- Block the page until the visitor chooses.
+
+## Check it
+
+In a private window, with the network panel open:
+
+1. The banner shows, and there is no request to a Google domain.
+2. Decline: the banner goes, stays away after a reload, and still no request.
+3. Open it from the footer and accept: `gtag/js` loads and `_ga` cookies appear.
+4. Open it again and decline: the `_ga` cookies are gone.
+5. Try it at phone width, with the mobile menu open, and in every language.
+
+In a browser test for something else, skip the banner by setting the cookie
+`cookie_consent=1.denied.2026-01-01`, with the site's own `version` in front.
+Playwright and axe look inside the banner by themselves.
+
+TypeScript needs to know the element once:
+
+```ts
+interface HTMLElementTagNameMap {
+    'cookie-banner': HTMLElement & {
+        granted: boolean | null;
+        track: (name: string, parameters?: Record<string, string>) => void;
+    };
+}
+```
+
+## The rules behind it
+
+Checked in December 2026 for the Netherlands and the EU. This is not legal
+advice.
+
+| Rule                                                                          | Banner                                | Left to the site                                |
+| ----------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------- |
+| No cookie that needs consent before a yes ([Telecommunicatiewet 11.7a][tw])   | GA4 loads only after a yes            | No other tag that loads by itself               |
+| Declining is as easy as accepting ([AP][ap], [EDPB][edpb])                    | Two equal buttons, side by side       |                                                 |
+| The banner itself says that personal data is processed, by whom and what for ([AP][ap]) | The `purpose` text          | The same, in its own words                      |
+| It says how to withdraw, and that takes about as little effort ([AP][ap], [GDPR 7(3)][gdpr7]) | The `choice` text; GA4 stops at once | The button on every page        |
+| Tell how long cookies stay and who can reach them ([Court of Justice][planet49]) | Links the privacy statement        | The privacy statement                           |
+| Be able to show that a visitor agreed ([GDPR 7(1)][gdpr7])                    | Version and date in the cookie, texts in git | See below                                |
+| Ask again after a while                                                       | 180 days; no Dutch period exists, the French regulator calls [six months][cnil] good practice | |
+
+- **Proof is the weak spot.** The record exists only in the visitor's browser.
+  No rule prescribes a log on the server, and a log would store more personal
+  data, but a regulator can ask for more than this. Keep the git history of the
+  texts.
+- The EU is working on new cookie rules (the Digital Omnibus). In October 2026
+  they were not law yet. Check again before you rely on them.
+
+[tw]: https://zoek.officielebekendmakingen.nl/stb-2015-100.html
+[ap]: https://www.autoriteitpersoonsgegevens.nl/themas/internet-slimme-apparaten/cookies/heldere-cookiebanners
+[edpb]: https://www.edpb.europa.eu/system/files/2023-01/edpb_20230118_report_cookie_banner_taskforce_en.pdf
+[gdpr7]: https://gdpr-info.eu/art-7-gdpr/
+[planet49]: https://curia.europa.eu/jcms/upload/docs/application/pdf/2019-10/cp190125en.pdf
+[cnil]: https://www.cnil.fr/fr/cookies-et-autres-traceurs/regles/cookies/FAQ
 
 ## Limits
 
-- One question for one purpose: statistics. A site that also places marketing
-  cookies needs a separate choice for those, which this banner does not have.
-- Nothing scans the site for cookies. Raise `version` when a service is added.
+- One question for one purpose: statistics.
+- Nothing scans the site for cookies.
 - It is not certified by Google, which requires that for personalised ads through
   AdSense, Ad Manager or AdMob.
 - Browsers from 2024 on (Baseline 2024).
-- With a Content-Security-Policy, allow `https://www.googletagmanager.com` in
-  `script-src`, and `https://*.google-analytics.com`,
-  `https://*.analytics.google.com` and `https://www.googletagmanager.com` in
-  `connect-src` and `img-src`. The banner itself needs no `unsafe-inline`.
-
-## Work on it
-
-`npm run demo` serves <http://localhost:8090/demo.html>, with a colour picker.
-`npm test` runs the tests in Chromium, Firefox and WebKit; run
-`npx playwright install` once first.
