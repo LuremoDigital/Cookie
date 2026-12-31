@@ -44,9 +44,8 @@ site uses:
 
 ## Add it to a site
 
-1. **Install it.** The repository is private, so every place that runs `npm ci`
-   (developer, CI, server) needs git, SSH and a key that can read it. Use a
-   read-only deploy key for CI and the server.
+1. **Install it.** The repository is public, so no key is needed. Adding or
+   updating it needs git; `npm ci` on CI or the server does not.
 
    ```sh
    npm install github:LuremoDigital/Cookie
