@@ -1,6 +1,6 @@
 {
     "name": "cookie-banner",
-    "version": "2.0.0",
+    "version": "1.0.0",
     "description": "A small consent banner for statistics and marketing, in the main colour of any site.",
     "private": true,
     "type": "module",
